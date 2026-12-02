@@ -3,8 +3,8 @@ import {useState} from 'react';
 import Link from 'next/link';
 import {useStore} from '@/components/store-provider';
 import PublicGiftAdoption from '@/components/public-gift-adoption';
-import {total,progress,ranking,Need} from '@/lib/types';
-import {Gift,HeartHandshake,Trophy,CalendarDays,Heart,ArrowDown,CheckCircle2,PackageCheck,Search,RefreshCw,MapPin,ChevronDown,ChevronUp,Users,Check,ArrowUpRight,School,Info} from 'lucide-react';
+import {total,financialTotal,moneyBRL,isMoneyNeed,progress,ranking,Need} from '@/lib/types';
+import {Gift,HeartHandshake,Trophy,CalendarDays,Heart,ArrowDown,CheckCircle2,PackageCheck,Search,RefreshCw,MapPin,ChevronDown,ChevronUp,Users,Check,ArrowUpRight,School,Info,Wallet} from 'lucide-react';
 
 function number(n:number){return n.toLocaleString('pt-BR',{maximumFractionDigits:2})}
 function date(value:string){return value?new Date(value+'T12:00:00').toLocaleDateString('pt-BR'):'—'}
@@ -20,6 +20,7 @@ export default function PublicCampaign({id}:{id:string}){
  const c=store.campaigns.find(x=>x.id===id);
  if(!c)return <div className="public-404"><h1>Campanha indisponível</h1><p>{error||'Esta campanha ainda não foi publicada pela CIPAA.'}</p><Link href="/">Voltar ao início</Link></div>;
  const summary=total(c);
+ const finance=financialTotal(c);
  const pct=percentage(summary.received,summary.target);
  const pending=Math.max(0,summary.target-summary.received);
  const scores=c.publicRanking||ranking(c,store.donations);
@@ -53,18 +54,21 @@ export default function PublicCampaign({id}:{id:string}){
    {c.status==='draft'&&<div className="collab-alert"><Info size={17}/> Esta campanha está em rascunho. As informações são uma prévia.</div>}
    <section className="collab-impact" aria-label="Resumo da arrecadação">
     <div className="collab-impact-intro"><span className="collab-eyebrow">JUNTOS, CADA VEZ MAIS PERTO</span><div className="collab-impact-line"><h2>O impacto das nossas doações</h2><span>Dados atualizados automaticamente</span></div></div>
-    <div className="collab-impact-cards">
-     <div className="collab-impact-main"><div className="collab-impact-main-top"><div><span className="collab-impact-label">Meta alcançada</span><strong>{pct}%</strong></div><span className="collab-impact-emblem"><Heart size={25}/></span></div><div className="collab-meter" role="progressbar" aria-label="Progresso da campanha" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{width:pct+'%'}}/></div><div className="collab-impact-foot"><span>{number(summary.received)} recebidos</span><span>Meta de {number(summary.target)}</span></div></div>
-     <div className="collab-stat"><span className="collab-stat-icon green"><PackageCheck size={23}/></span><span>Itens recebidos</span><strong>{number(summary.received)}</strong><small>Materiais com meta e presentes entregues</small></div>
-     <div className="collab-stat"><span className="collab-stat-icon orange"><Gift size={23}/></span><span>Ainda precisamos</span><strong>{number(pending)}</strong><small>Metas de materiais e presentes</small></div>
+    <div className={"collab-impact-cards "+(finance.count>0?"has-finance":"")}>
+     <div className="collab-impact-main"><div className="collab-impact-main-top"><div><span className="collab-impact-label">Meta de materiais e presentes</span><strong>{pct}%</strong></div><span className="collab-impact-emblem"><Heart size={25}/></span></div><div className="collab-meter" role="progressbar" aria-label="Progresso dos materiais e presentes" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{width:pct+'%'}}/></div><div className="collab-impact-foot"><span>{number(summary.received)} recebidos</span><span>Meta de {number(summary.target)}</span></div></div>
+     <div className="collab-stat"><span className="collab-stat-icon green"><PackageCheck size={23}/></span><span>Itens recebidos</span><strong>{number(summary.received)}</strong><small>Materiais e presentes entregues, sem valores em R$</small></div>
+     <div className="collab-stat"><span className="collab-stat-icon orange"><Gift size={23}/></span><span>Ainda precisamos</span><strong>{number(pending)}</strong><small>Materiais e presentes que ainda faltam</small></div>
+     {finance.count>0&&<div className="collab-stat collab-impact-money"><span className="collab-stat-icon money"><Wallet size={23}/></span><span>Arrecadação em dinheiro</span><strong>{moneyBRL(finance.received)}</strong><small>{finance.target>0?`Meta: ${moneyBRL(finance.target)} · faltam ${moneyBRL(Math.max(0,finance.target-finance.received))}`:"Sem meta financeira definida"}</small>{finance.target>0&&<div className="collab-meter slim" role="progressbar" aria-label="Progresso financeiro" aria-valuenow={percentage(finance.received,finance.target)} aria-valuemin={0} aria-valuemax={100}><span style={{width:percentage(finance.received,finance.target)+"%"}}/></div>}</div>}
+
     </div>
    </section>
    <section className="collab-section collab-materials" id="materiais">
     <div className="collab-section-title"><div><span className="collab-eyebrow">SUA AJUDA FAZ A DIFERENÇA</span><h2>Escolha uma instituição para ajudar</h2><p>Veja os presentes disponíveis e outras formas de contribuir. Você pode solicitar a adoção pelo próprio portal.</p></div><div className="collab-left-count"><HeartHandshake size={18}/>{c.institutions.length} {c.institutions.length===1?'instituição':'instituições'}</div></div>
     <div className="collab-institution-accordion">
      {c.institutions.map(inst=>{
-       const targeted=inst.needs.filter(n=>n.mode!=='free');
-       const free=inst.needs.filter(n=>n.mode==='free');
+       const targeted=inst.needs.filter(n=>n.mode!=='free'&&!isMoneyNeed(n));
+       const free=inst.needs.filter(n=>n.mode==='free'&&!isMoneyNeed(n));
+       const instMoney=financialTotal({...c,institutions:[inst]});
        const gifts=inst.gifts||[];
        const target=targeted.reduce((sum,n)=>sum+n.target,0)+gifts.length;
        const received=targeted.reduce((sum,n)=>sum+n.received,0)+gifts.filter(g=>g.status==='delivered').length;
@@ -77,13 +81,14 @@ export default function PublicCampaign({id}:{id:string}){
        return <article className={'collab-institution-accordion-card '+(isOpen?'is-expanded':'')} key={inst.id}>
         <button type="button" className="collab-institution-trigger" onClick={()=>{setOpenInstitution(isOpen?null:inst.id);setFilter('pending');setSearch('')}} aria-expanded={isOpen} aria-controls={'institution-details-'+inst.id}>
          <span className="collab-institution-symbol"><HeartHandshake size={27}/></span>
-         <span className="collab-institution-summary"><strong>{inst.name}</strong>{inst.description&&<small>{inst.description}</small>}{target>0?<span className="collab-institution-track"><span className="collab-meter slim"><span style={{width:percentage(received,target)+'%'}}/></span><span>{number(received)} de {number(target)} concluídos</span></span>:<span className="gift-text-mini">Arrecadações sem meta definida</span>}</span>
+         <span className="collab-institution-summary"><strong>{inst.name}</strong>{inst.description&&<small>{inst.description}</small>}{target>0?<span className="collab-institution-track"><span className="collab-meter slim"><span style={{width:percentage(received,target)+'%'}}/></span><span>{number(received)} de {number(target)} concluídos</span></span>:instMoney.target>0?<span className="gift-text-mini">Meta financeira: {moneyBRL(instMoney.received)} de {moneyBRL(instMoney.target)}</span>:<span className="gift-text-mini">Arrecadações sem meta definida</span>}</span>
          <span className="collab-institution-totals">
           {targeted.length>0&&<span className="collab-institution-quantity"><strong>{number(materialMissing)}</strong><small>{materialMissing===0?'Meta de materiais atingida':'materiais faltando'}</small></span>}
           {gifts.length>0&&<span className="collab-institution-quantity gifts"><strong>{number(giftAvailable)}</strong><small>{giftAvailable===1?'presente disponível':'presentes disponíveis'}</small></span>}
           {gifts.length>0&&(giftReserved>0||giftDelivered>0)&&<span className="collab-institution-secondary">{giftReserved>0&&<small>{number(giftReserved)} reservados</small>}{giftDelivered>0&&<small>{number(giftDelivered)} entregues</small>}</span>}
+          {instMoney.count>0&&<span className="collab-institution-secondary finance"><small>{moneyBRL(instMoney.received)} arrecadados em dinheiro</small></span>}
           {free.length>0&&<span className="collab-institution-secondary"><small>{free.length===1?'1 arrecadação livre':free.length+' arrecadações livres'}</small></span>}
-          {!targeted.length&&!gifts.length&&!free.length&&<span className="collab-institution-secondary"><small>Informações em preparação</small></span>}
+          {!targeted.length&&!gifts.length&&!free.length&&!instMoney.count&&<span className="collab-institution-secondary"><small>Informações em preparação</small></span>}
          </span>
          <span className="collab-institution-expand" aria-hidden="true">{isOpen?<ChevronUp size={20}/>:<ChevronDown size={20}/>}</span>
         </button>
@@ -95,9 +100,9 @@ export default function PublicCampaign({id}:{id:string}){
          </section>}
          {inst.needs.length>0&&<section className="gift-other-materials"><div className="collab-institution-details-head"><div><h3>Outras formas de ajudar</h3><p>Para fazer uma doação, entregue o material a um membro da CIPAA.</p></div><div className="collab-institution-filters"><div className="collab-tabs" role="group" aria-label="Filtrar materiais"><button className={filter==='pending'?'selected':''} onClick={()=>setFilter('pending')}>Pendentes</button><button className={filter==='all'?'selected':''} onClick={()=>setFilter('all')}>Todos</button><button className={filter==='done'?'selected':''} onClick={()=>setFilter('done')}>Concluídos</button></div><label className="collab-search"><Search size={17}/><input aria-label="Buscar materiais desta instituição" placeholder="Buscar item..." value={search} onChange={e=>setSearch(e.target.value)}/></label></div></div>
          <div className="collab-need-list">{visible.map(n=>{const left=Math.max(0,n.target-n.received),p=percentage(n.received,n.target),done=n.mode!=='free'&&isDone(n);return <div className={'collab-need '+(done?'completed':'')} key={n.id}>
-          <div className="collab-need-icon">{done?<CheckCircle2 size={21}/>:<School size={21}/>}</div>
-          <div className="collab-need-body"><h3>{n.name}</h3>{n.specification&&<p>{n.specification}</p>}{c.showItemPoints&&<p className="collab-item-points">{number(n.points)} {n.points===1?'ponto':'pontos'} por {n.unit}</p>}{n.mode==='free'?<p className="gift-free-label">Arrecadação livre · sem meta</p>:<div className="collab-need-track"><div className="collab-meter slim"><span style={{width:p+'%'}}/></div><span>{number(n.received)} de {number(n.target)} recebidos</span></div>}</div>
-          <div className={'collab-need-remaining '+(done?'complete':'')}><strong>{n.mode==='free'?number(n.received):done?<Check size={22}/>:number(left)}</strong><span>{n.mode==='free'?n.unit+' recebidos':done?'Meta atingida':(n.unit==='unidade(s)'?'unidades faltando':n.unit+' faltando')}</span></div>
+          <div className="collab-need-icon">{isMoneyNeed(n)?<Wallet size={21}/>:done?<CheckCircle2 size={21}/>:<School size={21}/>}</div>
+          <div className="collab-need-body"><h3>{n.name}</h3>{n.specification&&<p>{n.specification}</p>}{c.showItemPoints&&<p className="collab-item-points">{number(n.points)} {n.points===1?'ponto':'pontos'} por {n.unit}</p>}{n.mode==='free'?<p className="gift-free-label">Arrecadação livre · sem meta</p>:<div className="collab-need-track"><div className="collab-meter slim"><span style={{width:p+'%'}}/></div><span>{isMoneyNeed(n)?`${moneyBRL(n.received)} de ${moneyBRL(n.target)} arrecadados`:`${number(n.received)} de ${number(n.target)} recebidos`}</span></div>}</div>
+          <div className={'collab-need-remaining '+(done?'complete':'')}><strong>{n.mode==='free'?(isMoneyNeed(n)?moneyBRL(n.received):number(n.received)):done?<Check size={22}/>:isMoneyNeed(n)?moneyBRL(left):number(left)}</strong><span>{n.mode==='free'?(isMoneyNeed(n)?'arrecadados':n.unit+' recebidos'):done?'Meta atingida':isMoneyNeed(n)?'faltam arrecadar':(n.unit==='unidade(s)'?'unidades faltando':n.unit+' faltando')}</span></div>
          </div>})}{!visible.length&&<div className="collab-empty"><CheckCircle2 size={34}/><h3>Nenhum material encontrado.</h3><p>Experimente outro filtro.</p></div>}</div></section>}
          <div className="collab-list-bottom"><Info size={16}/><span>A reserva de presentes pode ser feita pelo colaborador. O recebimento, a pontuação e o cancelamento da reserva são controlados pela CIPAA.</span></div>
         </div>}
