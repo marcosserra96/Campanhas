@@ -1,7 +1,7 @@
 'use client';
 import {useMemo,useState} from 'react';
-import {Campaign,Donation,ranking,progress} from '@/lib/types';
-import {BarChart3,Building2,CheckCircle2,Gift,PackageCheck,Trophy,TrendingUp,Clock3,Users,ArrowUpRight,Info} from 'lucide-react';
+import {Campaign,Donation,ranking,progress,isMoneyNeed,financialTotal,moneyBRL} from '@/lib/types';
+import {BarChart3,Building2,CheckCircle2,Gift,PackageCheck,Trophy,TrendingUp,Clock3,Users,ArrowUpRight,Info,Wallet} from 'lucide-react';
 type Props={campaign:Campaign;donations:Donation[]};
 const fmt=(value:number)=>value.toLocaleString('pt-BR',{maximumFractionDigits:2});
 export default function ResultsDashboard({campaign:c,donations}:Props){
@@ -9,11 +9,12 @@ export default function ResultsDashboard({campaign:c,donations}:Props){
  const [rankingLimit,setRankingLimit]=useState(5);
  const filtered=c.institutions.filter(i=>institutionId==='all'||i.id===institutionId);
  const stats=useMemo(()=>{
-  const targeted=filtered.flatMap(i=>i.needs.filter(n=>n.mode!=='free'));
-  const free=filtered.flatMap(i=>i.needs.filter(n=>n.mode==='free').map(n=>({...n,institution:i.name})));
+  const targeted=filtered.flatMap(i=>i.needs.filter(n=>n.mode!=='free'&&!isMoneyNeed(n)));
+  const finance=financialTotal({...c,institutions:filtered});
+  const free=filtered.flatMap(i=>i.needs.filter(n=>n.mode==='free'&&!isMoneyNeed(n)).map(n=>({...n,institution:i.name})));
   const gifts=filtered.flatMap(i=>i.gifts||[]);
   const donated=donations.filter(d=>d.campaignId===c.id&&(institutionId==='all'||d.institutionId===institutionId));
-  return {targeted,free,gifts,donated,target:targeted.reduce((sum,n)=>sum+n.target,0),received:targeted.reduce((sum,n)=>sum+n.received,0),available:gifts.filter(g=>g.status==='available').length,reserved:gifts.filter(g=>g.status==='reserved').length,delivered:gifts.filter(g=>g.status==='delivered').length,attributions:donated.filter(d=>d.source==='opening').length,newDonations:donated.filter(d=>d.source!=='opening').length};
+  return {targeted,free,finance,gifts,donated,target:targeted.reduce((sum,n)=>sum+n.target,0),received:targeted.reduce((sum,n)=>sum+n.received,0),available:gifts.filter(g=>g.status==='available').length,reserved:gifts.filter(g=>g.status==='reserved').length,delivered:gifts.filter(g=>g.status==='delivered').length,attributions:donated.filter(d=>d.source==='opening').length,newDonations:donated.filter(d=>d.source!=='opening').length};
  },[filtered,donations,c.id,institutionId]);
  const scores=useMemo(()=>{
   const scope:Campaign={...c,institutions:filtered};
@@ -21,17 +22,18 @@ export default function ResultsDashboard({campaign:c,donations}:Props){
  },[c,filtered,stats.donated]);
  const largest=Math.max(1,...scores.map(x=>x.score));
  const recent=stats.donated.filter(d=>d.source!=='opening').slice().sort((a,b)=>new Date(b.date).getTime()-new Date(a.date).getTime()).slice(0,7);
- const needsIndex=new Map(c.institutions.flatMap(i=>i.needs.map(n=>[n.id,n.name] as const)));
- const critical=filtered.flatMap(i=>i.needs.filter(n=>n.mode!=='free'&&n.target>0&&n.received<n.target).map(n=>({id:n.id,name:n.name,institution:i.name,target:n.target,received:n.received}))).sort((a,b)=>(a.received/a.target)-(b.received/b.target)).slice(0,5);
+ const needsIndex=new Map(c.institutions.flatMap(i=>i.needs.map(n=>[n.id,n] as const)));
+ const critical=filtered.flatMap(i=>i.needs.filter(n=>n.mode!=='free'&&!isMoneyNeed(n)&&n.target>0&&n.received<n.target).map(n=>({id:n.id,name:n.name,institution:i.name,target:n.target,received:n.received}))).sort((a,b)=>(a.received/a.target)-(b.received/b.target)).slice(0,5);
  const totalGoal=stats.target+stats.gifts.length;
  const doneGoal=stats.received+stats.delivered;
  return <div className="results-v2">
   <header className="results-v2-heading"><div><span className="results-eyebrow"><BarChart3 size={15}/> ACOMPANHAMENTO DA CAMPANHA</span><h2>Resultados da arrecadação</h2><p>Entregas confirmadas, presentes e classificação das empresas, em uma única visão.</p></div><label className="results-filter"><span>Visualizar</span><select value={institutionId} onChange={e=>setInstitutionId(e.target.value)} aria-label="Filtrar resultados por instituição"><option value="all">Todas as instituições</option>{c.institutions.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label></header>
   <div className="results-v2-metrics">
-   <article className="results-metric-card"><div className="results-metric-head"><span>Materiais recebidos</span><PackageCheck size={20}/></div><strong>{fmt(stats.received)}</strong><small>De {fmt(stats.target)} previstos com meta</small><div className="results-meter"><span style={{width:progress(stats.received,stats.target)+'%'}}/></div></article>
+   <article className="results-metric-card"><div className="results-metric-head"><span>Materiais recebidos (unidades)</span><PackageCheck size={20}/></div><strong>{fmt(stats.received)}</strong><small>De {fmt(stats.target)} previstos com meta</small><div className="results-meter"><span style={{width:progress(stats.received,stats.target)+'%'}}/></div></article>
    <article className="results-metric-card"><div className="results-metric-head"><span>Presentes entregues</span><Gift size={20}/></div><strong>{fmt(stats.delivered)} <span>/ {fmt(stats.gifts.length)}</span></strong><small>{fmt(stats.available)} disponíveis · {fmt(stats.reserved)} reservados</small><div className="results-meter"><span style={{width:progress(stats.delivered,stats.gifts.length)+'%'}}/></div></article>
-   <article className="results-metric-card"><div className="results-metric-head"><span>Atingimento das metas</span><TrendingUp size={20}/></div><strong>{progress(doneGoal,totalGoal)}%</strong><small>Materiais com meta e presentes entregues</small><div className="results-meter"><span style={{width:progress(doneGoal,totalGoal)+'%'}}/></div></article>
-   <article className="results-metric-card"><div className="results-metric-head"><span>Entregas registradas</span><CheckCircle2 size={20}/></div><strong>{fmt(stats.newDonations)}</strong><small>{fmt(stats.attributions)} identificações do saldo inicial</small><span className="results-metric-note">Lançamentos ativos, não unidades</span></article>
+   <article className="results-metric-card"><div className="results-metric-head"><span>Atingimento das metas</span><TrendingUp size={20}/></div><strong>{progress(doneGoal,totalGoal)}%</strong><small>Somente metas físicas, sem valores em R$</small><div className="results-meter"><span style={{width:progress(doneGoal,totalGoal)+'%'}}/></div></article>
+   <article className="results-metric-card"><div className="results-metric-head"><span>Registros de arrecadação</span><CheckCircle2 size={20}/></div><strong>{fmt(stats.newDonations)}</strong><small>{fmt(stats.attributions)} identificações do saldo inicial</small><span className="results-metric-note">Lançamentos ativos, não unidades</span></article>
+   {stats.finance.count>0&&<article className="results-metric-card results-money-card"><div className="results-metric-head"><span>Arrecadação em dinheiro</span><Wallet size={20}/></div><strong>{moneyBRL(stats.finance.received)}</strong><small>{stats.finance.target>0?`Meta financeira de ${moneyBRL(stats.finance.target)} · faltam ${moneyBRL(Math.max(0,stats.finance.target-stats.finance.received))}`:"Arrecadação financeira sem meta"}</small>{stats.finance.target>0&&<div className="results-meter"><span style={{width:progress(stats.finance.received,stats.finance.target)+"%"}}/></div>}</article>}
   </div>
   <div className="results-v2-columns">
    <section className="panel results-panel results-ranking">
@@ -41,9 +43,9 @@ export default function ResultsDashboard({campaign:c,donations}:Props){
    <section className="panel results-panel">
     <div className="results-panel-heading"><div><span className="results-small-label"><Building2 size={15}/> INSTITUIÇÕES</span><h3>Progresso por instituição</h3><p>Metas de materiais e presentes, em indicadores separados.</p></div></div>
     <div className="results-institution-list">{filtered.map(i=>{
-      const eligible=i.needs.filter(n=>n.mode!=='free');const target=eligible.reduce((v,n)=>v+n.target,0);const received=eligible.reduce((v,n)=>v+n.received,0);
+      const eligible=i.needs.filter(n=>n.mode!=='free'&&!isMoneyNeed(n));const target=eligible.reduce((v,n)=>v+n.target,0);const received=eligible.reduce((v,n)=>v+n.received,0);const cash=financialTotal({...c,institutions:[i]});
       const gifts=i.gifts||[];
-      return <article className="results-institution" key={i.id}><div className="results-institution-name"><strong>{i.name}</strong><span>{eligible.length} materiais · {gifts.length} presentes</span></div>{target>0&&<div className="results-institution-line"><div><span>Materiais</span><b>{fmt(received)} / {fmt(target)}</b></div><div className="results-meter"><span style={{width:progress(received,target)+'%'}}/></div></div>}{gifts.length>0&&<div className="results-institution-line"><div><span>Presentes entregues</span><b>{gifts.filter(g=>g.status==='delivered').length} / {gifts.length}</b></div><div className="results-meter gift-meter"><span style={{width:progress(gifts.filter(g=>g.status==='delivered').length,gifts.length)+'%'}}/></div></div>}{!target&&!gifts.length&&<p className="results-quiet">Nenhuma meta definida. As arrecadações livres aparecem abaixo.</p>}</article>
+      return <article className="results-institution" key={i.id}><div className="results-institution-name"><strong>{i.name}</strong><span>{eligible.length} materiais · {gifts.length} presentes</span></div>{target>0&&<div className="results-institution-line"><div><span>Materiais</span><b>{fmt(received)} / {fmt(target)}</b></div><div className="results-meter"><span style={{width:progress(received,target)+'%'}}/></div></div>}{gifts.length>0&&<div className="results-institution-line"><div><span>Presentes entregues</span><b>{gifts.filter(g=>g.status==='delivered').length} / {gifts.length}</b></div><div className="results-meter gift-meter"><span style={{width:progress(gifts.filter(g=>g.status==='delivered').length,gifts.length)+'%'}}/></div></div>}{cash.count>0&&<div className="results-institution-line money"><div><span>Dinheiro arrecadado</span><b>{moneyBRL(cash.received)}{cash.target>0?` / ${moneyBRL(cash.target)}`:''}</b></div>{cash.target>0&&<div className="results-meter"><span style={{width:progress(cash.received,cash.target)+'%'}}/></div>}</div>}{!target&&!gifts.length&&!cash.count&&<p className="results-quiet">Nenhuma meta definida. As arrecadações livres aparecem abaixo.</p>}</article>
     })}{filtered.length===0&&<p className="results-quiet">Não há instituições cadastradas.</p>}</div>
    </section>
   </div>
@@ -52,7 +54,7 @@ export default function ResultsDashboard({campaign:c,donations}:Props){
    {critical.length?<div className="results-critical-list">{critical.map(n=><div className="results-critical" key={n.id}><div><strong>{n.name}</strong><small>{n.institution}</small></div><span><b>{fmt(Math.max(0,n.target-n.received))}</b> faltando</span></div>)}</div>:<div className="results-empty"><CheckCircle2 size={28}/><strong>Sem materiais pendentes</strong><p>As metas dos materiais cadastrados estão concluídas.</p></div>}
    </section>
    <section className="panel results-panel"><div className="results-panel-heading"><div><span className="results-small-label"><Clock3 size={15}/> MOVIMENTAÇÃO</span><h3>Últimas entregas</h3><p>Doações ativas registradas pela CIPAA.</p></div></div>
-   {recent.length?<div className="results-recent-list">{recent.map(d=><div className="results-recent" key={d.id}><span className="results-recent-icon"><PackageCheck size={17}/></span><div><strong>{d.donor}</strong><small>{needsIndex.get(d.needId)||'Material'} · {d.group}</small></div><div className="results-recent-side"><b>{fmt(d.quantity)}</b><small>{new Date(d.date).toLocaleDateString('pt-BR')}</small></div></div>)}</div>:<div className="results-empty"><Clock3 size={30}/><strong>Sem entregas recentes</strong><p>As novas doações registradas aparecerão aqui.</p></div>}
+   {recent.length?<div className="results-recent-list">{recent.map(d=><div className="results-recent" key={d.id}><span className="results-recent-icon"><PackageCheck size={17}/></span><div><strong>{d.donor}</strong><small>{needsIndex.get(d.needId)?.name||'Material'} · {d.group}</small></div><div className="results-recent-side"><b>{needsIndex.get(d.needId)&&isMoneyNeed(needsIndex.get(d.needId)!)?moneyBRL(d.quantity):fmt(d.quantity)}</b><small>{new Date(d.date).toLocaleDateString('pt-BR')}</small></div></div>)}</div>:<div className="results-empty"><Clock3 size={30}/><strong>Sem entregas recentes</strong><p>As novas doações registradas aparecerão aqui.</p></div>}
    </section>
   </div>
   {stats.free.length>0&&<section className="panel results-panel results-free"><div className="results-panel-heading"><div><span className="results-small-label"><Info size={15}/> SEM META</span><h3>Arrecadações livres</h3><p>Valores acumulados apresentados por material e unidade, sem somar litros, quilos e peças.</p></div></div><div className="results-free-grid">{stats.free.map(n=><div key={n.id} className="results-free-item"><span>{n.institution}</span><strong>{n.name}</strong><div><b>{fmt(n.received)}</b><small>{n.unit} recebidos</small></div></div>)}</div></section>}
