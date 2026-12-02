@@ -25,7 +25,11 @@ export function financialTotal(c:Campaign){
 export function total(c:Campaign){
  const needs=c.institutions.flatMap(i=>i.needs).filter(n=>n.mode!=='free'&&!isMoneyNeed(n));
  const gifts=c.institutions.flatMap(i=>i.gifts||[]);
- return {target:needs.reduce((a,n)=>a+n.target,0)+gifts.length,received:needs.reduce((a,n)=>a+n.received,0)+gifts.filter(g=>g.status==='delivered').length};
+ const target=needs.reduce((sum,n)=>sum+n.target,0)+gifts.length;
+ const received=needs.reduce((sum,n)=>sum+n.received,0)+gifts.filter(g=>g.status==='delivered').length;
+ const achieved=needs.reduce((sum,n)=>sum+Math.min(Math.max(0,n.received),Math.max(0,n.target)),0)+gifts.filter(g=>g.status==='delivered').length;
+ const pending=needs.reduce((sum,n)=>sum+Math.max(0,n.target-n.received),0)+gifts.filter(g=>g.status!=='delivered').length;
+ return {target,received,achieved,pending};
 }
 export function progress(a:number,b:number){return b>0?Math.min(100,Math.round(a/b*100)):0}
 export function ranking(c:Campaign,donations:Donation[]){const map=new Map<string,number>();for(const d of donations.filter(d=>d.campaignId===c.id)){const need=c.institutions.flatMap(i=>i.needs).find(n=>n.id===d.needId);const group=c.rankingBy==='equipe'&&!(c.companies||[]).some(x=>x.name===d.group)?'Sem empresa definida':d.group;if(c.rankingMode==='quantity'&&need&&isMoneyNeed(need))continue;map.set(group,(map.get(group)||0)+d.quantity*(c.rankingMode==='points'?(need?.points??1):1));}for(const gift of c.institutions.flatMap(i=>i.gifts||[])){if(gift.status==='delivered'&&gift.group)map.set(gift.group,(map.get(gift.group)||0)+(c.rankingMode==='points'?gift.points:1))}return [...map].map(([name,score])=>({name,score})).sort((a,b)=>b.score-a.score)}
