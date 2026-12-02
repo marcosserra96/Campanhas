@@ -21,8 +21,8 @@ export default function PublicCampaign({id}:{id:string}){
  if(!c)return <div className="public-404"><h1>Campanha indisponível</h1><p>{error||'Esta campanha ainda não foi publicada pela CIPAA.'}</p><Link href="/">Voltar ao início</Link></div>;
  const summary=total(c);
  const finance=financialTotal(c);
- const pct=percentage(summary.received,summary.target);
- const pending=Math.max(0,summary.target-summary.received);
+ const pct=percentage(summary.achieved,summary.target);
+ const pending=summary.pending;
  const scores=c.publicRanking||ranking(c,store.donations);
  const institutionalAudience=c.institutions.map(i=>({id:i.id,name:i.name,kind:i.beneficiaryKind||'unspecified',count:i.beneficiaryCount||0}));
  const children=institutionalAudience.filter(i=>i.kind==='children').reduce((sum,i)=>sum+i.count,0);
@@ -55,9 +55,9 @@ export default function PublicCampaign({id}:{id:string}){
    <section className="collab-impact" aria-label="Resumo da arrecadação">
     <div className="collab-impact-intro"><span className="collab-eyebrow">JUNTOS, CADA VEZ MAIS PERTO</span><div className="collab-impact-line"><h2>O impacto das nossas doações</h2><span>Dados atualizados automaticamente</span></div></div>
     <div className={"collab-impact-cards "+(finance.count>0?"has-finance":"")}>
-     <div className="collab-impact-main"><div className="collab-impact-main-top"><div><span className="collab-impact-label">Meta de materiais e presentes</span><strong>{pct}%</strong></div><span className="collab-impact-emblem"><Heart size={25}/></span></div><div className="collab-meter" role="progressbar" aria-label="Progresso dos materiais e presentes" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{width:pct+'%'}}/></div><div className="collab-impact-foot"><span>{number(summary.received)} recebidos</span><span>Meta de {number(summary.target)}</span></div></div>
-     <div className="collab-stat"><span className="collab-stat-icon green"><PackageCheck size={23}/></span><span>Itens recebidos</span><strong>{number(summary.received)}</strong><small>Materiais e presentes entregues, sem valores em R$</small></div>
-     <div className="collab-stat"><span className="collab-stat-icon orange"><Gift size={23}/></span><span>Ainda precisamos</span><strong>{number(pending)}</strong><small>Materiais e presentes que ainda faltam</small></div>
+     <div className="collab-impact-main"><div className="collab-impact-main-top"><div><span className="collab-impact-label">Meta física alcançada</span><strong>{pct}%</strong></div><span className="collab-impact-emblem"><Heart size={25}/></span></div><div className="collab-meter" role="progressbar" aria-label="Progresso dos materiais e presentes" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{width:pct+'%'}}/></div><div className="collab-impact-foot"><span>{number(summary.received)} recebidos</span><span>Meta de {number(summary.target)}</span></div></div>
+     <div className="collab-stat"><span className="collab-stat-icon green"><PackageCheck size={23}/></span><span>Itens recebidos</span><strong>{number(summary.received)}</strong><small>Materiais e presentes entregues (sem dinheiro)</small></div>
+     <div className="collab-stat"><span className="collab-stat-icon orange"><Gift size={23}/></span><span>Ainda precisamos</span><strong>{number(pending)}</strong><small>Metas individuais ainda pendentes</small></div>
      {finance.count>0&&<div className="collab-stat collab-impact-money"><span className="collab-stat-icon money"><Wallet size={23}/></span><span>Arrecadação em dinheiro</span><strong>{moneyBRL(finance.received)}</strong><small>{finance.target>0?`Meta: ${moneyBRL(finance.target)} · faltam ${moneyBRL(Math.max(0,finance.target-finance.received))}`:"Sem meta financeira definida"}</small>{finance.target>0&&<div className="collab-meter slim" role="progressbar" aria-label="Progresso financeiro" aria-valuenow={percentage(finance.received,finance.target)} aria-valuemin={0} aria-valuemax={100}><span style={{width:percentage(finance.received,finance.target)+"%"}}/></div>}</div>}
 
     </div>
@@ -72,6 +72,7 @@ export default function PublicCampaign({id}:{id:string}){
        const gifts=inst.gifts||[];
        const target=targeted.reduce((sum,n)=>sum+n.target,0)+gifts.length;
        const received=targeted.reduce((sum,n)=>sum+n.received,0)+gifts.filter(g=>g.status==='delivered').length;
+       const achieved=targeted.reduce((sum,n)=>sum+Math.min(Math.max(0,n.received),n.target),0)+gifts.filter(g=>g.status==='delivered').length;
        const materialMissing=targeted.reduce((sum,n)=>sum+Math.max(0,n.target-n.received),0);
        const giftAvailable=gifts.filter(g=>g.status==='available').length;
        const giftReserved=gifts.filter(g=>g.status==='reserved').length;
@@ -81,7 +82,7 @@ export default function PublicCampaign({id}:{id:string}){
        return <article className={'collab-institution-accordion-card '+(isOpen?'is-expanded':'')} key={inst.id}>
         <button type="button" className="collab-institution-trigger" onClick={()=>{setOpenInstitution(isOpen?null:inst.id);setFilter('pending');setSearch('')}} aria-expanded={isOpen} aria-controls={'institution-details-'+inst.id}>
          <span className="collab-institution-symbol"><HeartHandshake size={27}/></span>
-         <span className="collab-institution-summary"><strong>{inst.name}</strong>{inst.description&&<small>{inst.description}</small>}{target>0?<span className="collab-institution-track"><span className="collab-meter slim"><span style={{width:percentage(received,target)+'%'}}/></span><span>{number(received)} de {number(target)} concluídos</span></span>:instMoney.target>0?<span className="gift-text-mini">Meta financeira: {moneyBRL(instMoney.received)} de {moneyBRL(instMoney.target)}</span>:<span className="gift-text-mini">Arrecadações sem meta definida</span>}</span>
+         <span className="collab-institution-summary"><strong>{inst.name}</strong>{inst.description&&<small>{inst.description}</small>}{target>0?<span className="collab-institution-track"><span className="collab-meter slim"><span style={{width:percentage(achieved,target)+'%'}}/></span><span>{number(achieved)} de {number(target)} metas atendidas</span></span>:instMoney.target>0?<span className="gift-text-mini">Meta financeira: {moneyBRL(instMoney.received)} de {moneyBRL(instMoney.target)}</span>:<span className="gift-text-mini">Arrecadações sem meta definida</span>}</span>
          <span className="collab-institution-totals">
           {targeted.length>0&&<span className="collab-institution-quantity"><strong>{number(materialMissing)}</strong><small>{materialMissing===0?'Meta de materiais atingida':'materiais faltando'}</small></span>}
           {gifts.length>0&&<span className="collab-institution-quantity gifts"><strong>{number(giftAvailable)}</strong><small>{giftAvailable===1?'presente disponível':'presentes disponíveis'}</small></span>}
